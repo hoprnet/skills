@@ -2,8 +2,8 @@
 name: release
 description: >
   Plan and propagate HOPR Rust releases and dependency repins across hoprnet,
-  hoprd, edge-client, and parallel release or compatibility branches.
-  Use for release-cascade.py, backports, Git-to-crates.io pin changes, failed
+  hoprd, and edge-client.
+  Use for release-cascade.py, Git-to-crates.io pin changes, failed
   release or repin builds, incompatible dependency majors, impostor commits, and
   publish/version-bump failures. Not for general PR workflow or Rust code review.
 ---
@@ -12,10 +12,9 @@ description: >
 
 A HOPR fix is rarely one PR. It starts in a `hoprnet` crate and has to travel, by
 git pin, into every downstream repo that consumes it, then settle from a feature
-branch onto a release branch and finally onto a published crates.io version — often
-on several release lines at once. General LLM reasoning about this is reliably wrong
-on the sequencing and on which commit to pin, so follow the recorded procedure and
-check the gotchas before touching a `Cargo.toml` ref.
+branch onto the default branch and finally onto a published crates.io version. General
+LLM reasoning about this is reliably wrong on the sequencing and on which commit to pin,
+so follow the recorded procedure and check the gotchas before touching a `Cargo.toml` ref.
 
 This skill is the map and the order of operations. It does not replace reading the
 actual `Cargo.toml` pins, the open PRs, or `git log` on the target branch — always
@@ -31,11 +30,7 @@ confirm the real commit you are pinning to against the branch it must live on.
    now no longer exists in history — see gotchas before repinning.
 3. **Repin downstream to the merge commit** on the target branch, not the vanished
    feature SHA.
-4. **Replicate across release lines.** The same change usually has to reach
-   master/main plus each active `release/*` and `compat/*` line. Each is its own
-   PR; cherry-pick or re-land per line, and repin each downstream line to the
-   matching upstream line.
-5. **Settle to a published version.** Once the crate is released to crates.io, drop
+4. **Settle to a published version.** Once the crate is released to crates.io, drop
    the git pin / `[patch.crates-io]` git entry and pin the published version. This
    is what finally turns downstream CI green — git-pinned deps keep checks yellow.
 
@@ -44,7 +39,7 @@ Full step-by-step with the repo and branch map: [references/procedure.md](refere
 ## Releasing with the script
 
 `scripts/release-cascade.py` plans and runs the crates.io part of the cascade for one start
-repo (`edge-client` or `hoprd`) on one release line. It reads the start repo's `Cargo.lock`,
+repo (`edge-client` or `hoprd`). It reads the start repo's `Cargo.lock`,
 finds the org crates in it, and lists every operation still to do: releases, repins, and the
 final lock update. The detail is in "Publishing the crates.io crates, leaf to root" in
 [references/procedure.md](references/procedure.md).
@@ -58,8 +53,7 @@ final lock update. The detail is in "Publishing the crates.io crates, leaf to ro
    `--token-file PATH`. The last two mean the REST API even when `gh` is installed. A dry run
    needs none of these. Python 3.11 or newer; no packages. To open PRs the machine also needs
    `git` and `cargo` (or `nix`, which provides them).
-3. Choose the start repo and branch. The default branch is the v5 line
-   (`edge-client@main`). `release/4.1` is the v4 line (`edge-client@release/4.1`).
+3. Choose the start repo. The start branch is the default branch (`edge-client@main`).
 4. Start at the repo furthest downstream (`edge-client` or `hoprd`), never at a repo in the
    middle such as `hopr-impls`. A run from `hopr-impls` treats it as the start repo, which is
    never released, so it gets a repin without a release. The run from `edge-client` then needs a
