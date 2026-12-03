@@ -17,10 +17,8 @@ Downstream repos consume hoprnet in two forms:
 
 ## Release lines
 
-A change frequently has to reach several lines in parallel. The ones seen in
-practice: `master`/`main`, `release/4.0`, `release/4.1`, `release/v4`, `compat/v4`.
-Treat each as an independent destination: its own upstream PR (cherry-pick or
-re-land), and its own downstream repin to the matching line.
+Only the default branch (`master`/`main`) is active. A fix lands there once, and
+downstream repos repin to it.
 
 ## Step-by-step
 
@@ -32,11 +30,7 @@ re-land), and its own downstream repin to the matching line.
 3. **Repin downstream to the squash-merge commit.** Replace the feature-branch ref
    with the merge commit SHA on the target branch. Never leave the pre-merge feature
    SHA in a `Cargo.toml` — it is not reachable from the branch after the squash.
-4. **Fan out to the other lines.** For each remaining `release/*` / `compat/*` line
-   that needs the fix: re-land it upstream (cherry-pick), merge, and repin the
-   downstream line that tracks it. A downstream repo's `release/4.1` tracks
-   hoprnet's `release/4.1`, and so on — keep the pairing straight.
-5. **Publish, then settle to the version.** When the crate is cut to crates.io
+4. **Publish, then settle to the version.** When the crate is cut to crates.io
    (via the Nix `build-library` workflow in the dev shell — not `cargo publish`),
    drop every git pin and `[patch.crates-io]` git entry for that crate downstream
    and pin the published version. Git-pinned deps hold downstream CI yellow; the
@@ -53,13 +47,12 @@ re-land), and its own downstream repin to the matching line.
 
 ## Publishing the crates.io crates, leaf to root
 
-Step 5 above assumes the crate is already on crates.io. When a repo depends on org crates
+Step 4 above assumes the crate is already on crates.io. When a repo depends on org crates
 that need a release, `scripts/release-cascade.py` plans and drives the cascade from that
 repo:
 
 ```
-release-cascade.py --from edge-client@main            # v5 line, dry run
-release-cascade.py --from edge-client@release/4.1     # v4 line, dry run
+release-cascade.py --from edge-client@main            # dry run
 release-cascade.py --from edge-client@main --execute  # release every ready step
 ```
 
@@ -116,8 +109,7 @@ rendering.
    so it is a step of the cascade: its branch comes from the pin (`branch = X`, or the default
    branch when a `rev` pin is on it). It gets a `repin` operation for requirements that do not
    admit the released versions and for a stale `Cargo.lock`, and it is never released. On
-   v4 that is `hoprnet@release/4.0`; on v5, `hoprnet@master` (it requires `hopr-types` 4.1.0,
-   which does not admit 5.0.0).
+   that is `hoprnet@master` (it requires `hopr-types` 4.1.0, which does not admit 5.0.0).
 7. **Repin the start repo** last, with the same kind of PR. It waits for the repo behind the
    git pin, and moves the git revision: `cargo update -p hopr-lib` for a branch pin, an edit of
    the `rev` for a `rev` pin. The final operation also
@@ -212,8 +204,8 @@ Operation kinds:
 | `final_repin` | `edits`, `lock_updates`, `git_updates`, `then` | Update the start repo: requirement edits, git-pin swaps (`edits` with `swap: git_to_version`), and lock entries that pin older versions than the released ones (`cargo update -p <crate>`). |
 | `pin_swap` | `blocked_reason` | A git pin that cannot be swapped yet. `status` is `blocked`. |
 
-Run the script once per start repo. `--from edge-client@release/4.1` and
-`--from hoprd@release/4.1` share the library operations and differ in the final one.
+Run the script once per start repo. `--from edge-client@main` and `--from hoprd@main`
+share the library operations and differ in the final one.
 
 The cascade pauses between releases whenever a repin PR must merge. After the merge, run
 the `resume` command. Each run reads the branch heads and crates.io again, so the report
@@ -222,7 +214,7 @@ always reflects the current state.
 Facts that shape the cascade, as of 2026-10-29:
 
 - `hopr-lib`, `hopr-transport` and the other hoprnet crates are git dependencies in
-  edge-client and hoprd. Moving them is a repin (steps 1 to 4 above), not a release.
+  edge-client and hoprd. Moving them is a repin (steps 1 to 3 above), not a release.
 - hopr-impls is a virtual workspace with independent crate versions. Its release
   publishes only the crates whose version is not yet on crates.io.
 - The step named `Publish library` in `hoprnet/hopr-workflows` `build-library.yaml` runs
